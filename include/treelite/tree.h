@@ -428,8 +428,8 @@ class ModelPreset {
 
 using ModelPresetVariant = std::variant<ModelPreset<float, float>, ModelPreset<double, double>>;
 
-template <std::size_t variant_index>
-ModelPresetVariant SetModelPresetVariant(std::size_t target_variant_index) {
+template <int variant_index>
+ModelPresetVariant SetModelPresetVariant(int target_variant_index) {
   ModelPresetVariant result;
   if constexpr (variant_index != std::variant_size_v<ModelPresetVariant>) {
     if (variant_index == target_variant_index) {
@@ -467,6 +467,7 @@ class Model {
   inline TypeInfo GetLeafOutputType() const {
     return std::visit([](auto&& inner) { return inner.GetLeafOutputType(); }, variant_);
   }
+
   inline std::size_t GetNumTree() const {
     return std::visit([](auto&& inner) { return inner.GetNumTree(); }, variant_);
   }
@@ -512,10 +513,6 @@ class Model {
   void SetHeaderField(std::string const& name, PyBufferFrame frame);
   /*! \brief Set a field in a tree */
   void SetTreeField(std::uint64_t tree_id, std::string const& name, PyBufferFrame frame);
-
-  /* Model query functions */
-  /*! \brief Query the depth of each tree */
-  std::vector<std::uint32_t> GetTreeDepth() const;
 
   /*!
    * \brief Number of features used for the model.

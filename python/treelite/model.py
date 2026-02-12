@@ -5,12 +5,14 @@ from __future__ import annotations
 import ctypes
 import pathlib
 import platform
+import warnings
 from typing import Any, List, Optional, Union
 
 import numpy as np
 
+from . import compat
 from .core import _LIB, _check_call
-from .util import bytes_from_string_and_size, c_array, c_str, py_str
+from .util import c_array, c_str, py_str
 
 
 class Model:
@@ -110,38 +112,81 @@ class Model:
         return Model(handle=concatenated_model_handle)
 
     @classmethod
-    def load(cls, filename: str, model_format: str, allow_unknown_field: bool = False):
-        # pylint: disable=unused-argument
+    def load(
+        cls, filename: str, model_format: str, allow_unknown_field: bool = False
+    ) -> Model:
         """
         Deprecated; please use :py:meth:`~treelite.frontend.load_xgboost_model`,
         :py:meth:`~treelite.frontend.load_xgboost_model_legacy_binary`, or
         :py:meth:`~treelite.frontend.load_lightgbm_model` instead.
+
+        Load a tree ensemble model from a file.
+
+        Parameters
+        ----------
+        filename :
+            Path to model file
+        model_format :
+            Model file format. Must be "xgboost", "xgboost_json", or "lightgbm"
+        allow_unknown_field:
+            Whether to allow extra fields with unrecognized keys. This flag is only
+            applicable if model_format="xgboost_json"
+
+        Returns
+        -------
+        model : :py:class:`Model`
+            Loaded model
         """
         model_format = model_format.lower()
 
-        def deprecation_error(alt: str):
-            raise RuntimeError(
-                "treelite.Model.load() has been removed. "
-                f"Use treelite.frontend.{alt}() instead."
+        def deprecation_warning(alt: str):
+            warnings.warn(
+                (
+                    "treelite.Model.load() is deprecated. "
+                    f"Use treelite.frontend.{alt}() instead."
+                ),
+                FutureWarning,
             )
 
         if model_format == "xgboost":
-            deprecation_error("load_xgboost_model_legacy_binary")
+            deprecation_warning("load_xgboost_model_legacy_binary")
+            return Model(handle=compat.load_xgboost_model_legacy_binary(filename))
         if model_format == "xgboost_json":
-            deprecation_error("load_xgboost_model")
+            deprecation_warning("load_xgboost_model")
+            return Model(
+                handle=compat.load_xgboost_model(
+                    filename, allow_unknown_field=allow_unknown_field
+                )
+            )
         if model_format == "lightgbm":
-            deprecation_error("load_lightgbm_model")
+            deprecation_warning("load_lightgbm_model")
+            return Model(handle=compat.load_lightgbm_model(filename))
         raise ValueError(f"Unknown model format {model_format}")
 
     @classmethod
-    def from_xgboost(cls, booster: Any):
+    def from_xgboost(cls, booster: Any) -> Model:
         """
         Deprecated; please use :py:meth:`~treelite.frontend.from_xgboost` instead.
+        Load a tree ensemble model from an XGBoost Booster object.
+
+        Parameters
+        ----------
+        booster : Object of type :py:class:`xgboost.Booster`
+            Python handle to XGBoost model
+
+        Returns
+        -------
+        model : :py:class:`Model`
+            Loaded model
         """
-        raise RuntimeError(
-            "treelite.Model.from_xgboost() has been removed. "
-            "Use treelite.frontend.from_xgboost() instead."
+        warnings.warn(
+            (
+                "treelite.Model.from_xgboost() is deprecated. "
+                "Use treelite.frontend.from_xgboost() instead."
+            ),
+            FutureWarning,
         )
+        return Model(handle=compat.from_xgboost(booster))
 
     @classmethod
     def from_xgboost_json(
@@ -149,24 +194,60 @@ class Model:
         model_json_str: Union[bytes, bytearray, str],
         *,
         allow_unknown_field: bool = False,
-    ):
+    ) -> Model:
         """
         Deprecated; please use :py:meth:`~treelite.frontend.from_xgboost_json` instead.
+        Load a tree ensemble model from a string containing XGBoost JSON.
+
+        Parameters
+        ----------
+        model_json_str :
+            A string specifying an XGBoost model in the XGBoost JSON format
+        allow_unknown_field:
+            Whether to allow extra fields with unrecognized keys
+
+        Returns
+        -------
+        model : :py:class:`Model`
+            Loaded model
         """
-        raise RuntimeError(
-            "treelite.Model.from_xgboost_json() has been removed. "
-            "Use treelite.frontend.from_xgboost_json() instead."
+        warnings.warn(
+            (
+                "treelite.Model.from_xgboost_json() is deprecated. "
+                "Use treelite.frontend.from_xgboost_json() instead."
+            ),
+            FutureWarning,
+        )
+        return Model(
+            handle=compat.from_xgboost_json(
+                model_json_str, allow_unknown_field=allow_unknown_field
+            )
         )
 
     @classmethod
     def from_lightgbm(cls, booster):
         """
         Deprecated; please use :py:meth:`~treelite.frontend.from_lightgbm` instead.
+        Load a tree ensemble model from a LightGBM Booster object.
+
+        Parameters
+        ----------
+        booster : object of type :py:class:`lightgbm.Booster`
+            Python handle to LightGBM model
+
+        Returns
+        -------
+        model : :py:class:`Model`
+            loaded model
         """
-        raise RuntimeError(
-            "treelite.Model.from_lightgbm() has been removed. "
-            "Use treelite.frontend.from_lightgbm() instead."
+        warnings.warn(
+            (
+                "treelite.Model.from_lightgbm() is deprecated. "
+                "Use treelite.frontend.from_lightgbm() instead."
+            ),
+            FutureWarning,
         )
+        return Model(handle=compat.from_lightgbm(booster))
 
     def dump_as_json(self, *, pretty_print: bool = True) -> str:
         """
@@ -192,21 +273,6 @@ class Model:
             )
         )
         return py_str(json_str.value)
-
-    def get_tree_depth(self) -> np.ndarray:
-        """
-        Query the depth of each tree.
-        """
-        depth_array_ptr = ctypes.POINTER(ctypes.c_uint32)()
-        depth_array_len = ctypes.c_size_t()
-        _check_call(
-            _LIB.TreeliteGetTreeDepth(
-                self.handle,
-                ctypes.byref(depth_array_ptr),
-                ctypes.byref(depth_array_len),
-            )
-        )
-        return np.ctypeslib.as_array(depth_array_ptr, shape=(depth_array_len.value,))
 
     def get_header_accessor(self) -> HeaderAccessor:
         """
@@ -264,7 +330,7 @@ class Model:
                 self.handle, ctypes.byref(out_bytes), ctypes.byref(out_bytes_len)
             )
         )
-        return bytes_from_string_and_size(out_bytes, out_bytes_len.value)
+        return ctypes.string_at(out_bytes, out_bytes_len.value)
 
     @classmethod
     def deserialize(cls, filename: Union[str, pathlib.Path]) -> Model:
@@ -417,7 +483,7 @@ def _numpy2pybuffer(array: np.ndarray) -> _TreelitePyBufferFrame:
         ctypes.pythonapi.PyObject_GetBuffer(
             ctypes.py_object(view),
             ctypes.byref(buffer),
-            ctypes.c_int(28),  # PyBUF_RECORDS_RO
+            ctypes.c_int(0),  # PyBUF_SIMPLE
         )
         != 0
     ):
@@ -474,7 +540,7 @@ class HeaderAccessor:
             return array.tobytes().decode("utf-8")
         return array
 
-    def set_field(self, name: str, value: Union[np.ndarray, str]) -> None:
+    def set_field(self, name: str, value: Union[np.ndarray, str]):
         """
         Set a field
 
@@ -542,7 +608,7 @@ class TreeAccessor:
         )
         return _pybuffer2numpy(obj)
 
-    def set_field(self, name: str, value: np.ndarray) -> None:
+    def set_field(self, name: str, value: np.ndarray):
         """
         Set a field
 

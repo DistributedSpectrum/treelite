@@ -139,7 +139,7 @@ TREELITE_DLL int TreeliteLoadXGBoostModelUBJSON(
  * \return 0 for success, -1 for failure
  */
 TREELITE_DLL int TreeliteLoadXGBoostModelFromUBJSONString(
-    char const* ubjson_str, size_t length, char const* config_json, TreeliteModelHandle* out);
+    uint8_t const* ubjson_str, size_t length, char const* config_json, TreeliteModelHandle* out);
 /*!
  * \brief Inspect the first few bytes of an XGBoost model and heuristically determine whether
  *        it's using the JSON or UBJSON format.
@@ -830,21 +830,6 @@ TREELITE_DLL int TreeliteSetHeaderField(
  */
 TREELITE_DLL int TreeliteSetTreeField(
     TreeliteModelHandle model, uint64_t tree_id, char const* name, TreelitePyBufferFrame frame);
-/*! \} */
-
-/*!
- * \defgroup model_query C API: Model query functions
- * Query various properties of tree models
- * \{
- */
-/*!
- * \brief Query the depth of each tree.
- * \param model Treelite Model object
- * \param out Pointer to array holding depth of each tree
- * \param out_len Number of trees
- * \return 0 for success; -1 for failure
- */
-TREELITE_DLL int TreeliteGetTreeDepth(TreeliteModelHandle model, uint32_t** out, size_t* out_len);
 /*! \} */
 
 /*!

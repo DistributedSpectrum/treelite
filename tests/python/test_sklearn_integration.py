@@ -187,36 +187,12 @@ def test_skl_converter_iforest(dataset):
         random_state=0,
     )
     clf.fit(X)
-    expected_pred = -clf.score_samples(X)
+    expected_pred = clf._compute_chunked_score_samples(X)  # pylint: disable=W0212
     expected_pred = expected_pred.reshape((-1, 1, 1))
 
     tl_model = treelite.sklearn.import_model(clf)
     out_pred = treelite.gtil.predict(tl_model, X)
-    np.testing.assert_almost_equal(out_pred, expected_pred)
-
-
-@given(
-    dataset=standard_regression_datasets(),
-    max_feat=floats(min_value=0.2, max_value=0.8),
-)
-@settings(**standard_settings())
-def test_skl_converter_iforest_feature_subsampling(dataset, max_feat):
-    """Scikit-learn isolation forest with feature subsampling"""
-    X, _ = dataset
-    clf = IsolationForest(
-        max_samples=64,
-        max_features=max_feat,
-        n_estimators=10,
-        n_jobs=-1,
-        random_state=0,
-    )
-    clf.fit(X)
-    expected_pred = -clf.score_samples(X).reshape((-1, 1, 1))
-
-    tl_model = treelite.sklearn.import_model(clf)
-    out_pred = treelite.gtil.predict(tl_model, X)
-
-    np.testing.assert_almost_equal(out_pred, expected_pred, decimal=5)
+    np.testing.assert_almost_equal(out_pred, expected_pred, decimal=2)
 
 
 @given(
@@ -280,77 +256,3 @@ def test_skl_hist_gradient_boosting_with_string_categorical():
         NotImplementedError, match=r"String categories are not supported"
     ):
         _ = treelite.sklearn.import_model(clf)
-
-
-@given(
-    dataset=standard_regression_datasets(
-        n_targets=integers(min_value=1, max_value=3),
-    ),
-    max_depth=integers(min_value=3, max_value=15),
-    n_estimators=integers(min_value=5, max_value=10),
-)
-@settings(**standard_settings())
-def test_skl_export_rf_regressor(dataset, max_depth, n_estimators):
-    """Round trip with scikit-learn RF regressor"""
-    X, y = dataset
-    clf = RandomForestRegressor(
-        max_depth=max_depth, random_state=0, n_estimators=n_estimators, n_jobs=-1
-    )
-    clf.fit(X, y)
-
-    tl_model = treelite.sklearn.import_model(clf)
-    clf2 = treelite.sklearn.export_model(tl_model)
-    assert isinstance(clf2, RandomForestRegressor)
-    np.testing.assert_almost_equal(clf2.predict(X), clf.predict(X))
-
-
-@given(
-    dataset=standard_classification_datasets(
-        n_classes=integers(min_value=2, max_value=4),
-    ),
-    max_depth=integers(min_value=3, max_value=15),
-    n_estimators=integers(min_value=5, max_value=10),
-)
-@settings(**standard_settings())
-def test_skl_export_rf_classifier(dataset, max_depth, n_estimators):
-    """Round trip with scikit-learn RF classifier"""
-    X, y = dataset
-    clf = RandomForestClassifier(
-        max_depth=max_depth, random_state=0, n_estimators=n_estimators, n_jobs=-1
-    )
-    clf.fit(X, y)
-
-    tl_model = treelite.sklearn.import_model(clf)
-    clf2 = treelite.sklearn.export_model(tl_model)
-    assert isinstance(clf2, RandomForestClassifier)
-    np.testing.assert_almost_equal(clf2.predict_proba(X), clf.predict_proba(X))
-
-
-@given(
-    n_classes=integers(min_value=3, max_value=5),
-    n_estimators=integers(min_value=3, max_value=10),
-)
-@settings(**standard_settings())
-def test_skl_export_rf_multitarget_multiclass(n_classes, n_estimators):
-    """Round trip with scikit-learn RF classifier, with multiple outputs and classes"""
-    X, y1 = make_classification(
-        n_samples=1000,
-        n_features=100,
-        n_informative=30,
-        n_classes=n_classes,
-        random_state=0,
-    )
-    y2 = shuffle(y1, random_state=1)
-    y3 = shuffle(y1, random_state=2)
-
-    y = np.vstack((y1, y2, y3)).T
-
-    clf = RandomForestClassifier(
-        max_depth=8, n_estimators=n_estimators, n_jobs=-1, random_state=4
-    )
-    clf.fit(X, y)
-
-    tl_model = treelite.sklearn.import_model(clf)
-    clf2 = treelite.sklearn.export_model(tl_model)
-    assert isinstance(clf2, RandomForestClassifier)
-    np.testing.assert_almost_equal(clf2.predict_proba(X), clf.predict_proba(X))

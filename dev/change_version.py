@@ -35,12 +35,13 @@ def update_pypkg(
     rc_ver: Optional[int] = None,
 ) -> None:
     """Change version in the Python package"""
+    # pylint: disable=too-many-arguments
     version = f"{major}.{minor}.{patch}"
     if is_rc:
         assert rc_ver
         version = version + f"rc{rc_ver}"
     if is_dev:
-        version = version + ".dev0"
+        version = version + "-dev"
 
     pyver_path = PY_PACKAGE / "treelite" / "VERSION"
     with open(pyver_path, "w", encoding="utf-8") as fd:

@@ -1,13 +1,12 @@
 """Converter to ingest scikit-learn models into Treelite"""
 
 import ctypes
-from typing import Optional
 
 import numpy as np
 from packaging.version import parse as parse_version
 
 from ..core import _LIB, TreeliteError, _check_call
-from ..model import Model
+from ..frontend import Model
 from ..util import c_array
 from .isolation_forest import calculate_depths, expected_depth
 
@@ -59,7 +58,7 @@ class ArrayOfArrays:
         return c_array(self.ptr_type, self.collection_ptr)
 
 
-def import_model(sklearn_model) -> Model:
+def import_model(sklearn_model):
     # pylint: disable=R0914,R0912,R0915
     """
     Load a tree ensemble model from a scikit-learn model object
@@ -68,16 +67,8 @@ def import_model(sklearn_model) -> Model:
     ----
     For :py:class:`~sklearn.ensemble.IsolationForest`, the loaded model will calculate the outlier
     score using the standardized ratio as proposed in the original reference,
-    which matches with :py:meth:`~sklearn.ensemble.IsolationForest.score_samples`
+    which matches with :py:meth:`~sklearn.ensemble.IsolationForest._compute_chunked_score_samples`
     but is a bit different from :py:meth:`~sklearn.ensemble.IsolationForest.decision_function`.
-
-    More precisely, the following relation holds:
-
-    .. code-block:: python
-
-        treelite.gtil.predict(tl_model, X) == -clf.score_samples(X)
-        # clf is an IsolationForest
-        # tl_model is a Treelite representation of clf
 
     Parameters
     ----------
@@ -112,6 +103,14 @@ def import_model(sklearn_model) -> Model:
 
       import treelite.sklearn
       model = treelite.sklearn.import_model(clf)
+
+    Note
+    ----
+    This function does not yet support categorical splits in
+    :py:class:`~sklearn.ensemble.HistGradientBoostingRegressor` and
+    :py:class:`~sklearn.ensemble.HistGradientBoostingClassifier`.
+    If you are using either estimator types, make sure that all
+    test nodes have numerical test conditions.
     """
     try:
         from sklearn.dummy import DummyClassifier, DummyRegressor
@@ -125,9 +124,7 @@ def import_model(sklearn_model) -> Model:
         from sklearn.ensemble import (
             HistGradientBoostingRegressor as HistGradientBoostingR,
         )
-        from sklearn.ensemble import (
-            IsolationForest,
-        )
+        from sklearn.ensemble import IsolationForest
         from sklearn.ensemble import RandomForestClassifier as RandomForestC
         from sklearn.ensemble import RandomForestRegressor as RandomForestR
     except ImportError as e:
@@ -180,7 +177,7 @@ def import_model(sklearn_model) -> Model:
     n_node_samples = ArrayOfArrays(dtype=np.int64)
     weighted_n_node_samples = ArrayOfArrays(dtype=np.float64)
     impurity = ArrayOfArrays(dtype=np.float64)
-    for tree_idx, estimator in enumerate(sklearn_model.estimators_):
+    for estimator in sklearn_model.estimators_:
         if isinstance(sklearn_model, (GradientBoostingR, GradientBoostingC)):
             estimator_range = estimator
             learning_rate = sklearn_model.learning_rate
@@ -197,22 +194,12 @@ def import_model(sklearn_model) -> Model:
             node_count.append(tree.node_count)
             children_left.add(tree.children_left, expected_shape=(tree.node_count,))
             children_right.add(tree.children_right, expected_shape=(tree.node_count,))
+            feature.add(tree.feature, expected_shape=(tree.node_count,))
             threshold.add(tree.threshold, expected_shape=(tree.node_count,))
             if isinstance(sklearn_model, IsolationForest):
                 value.add(
                     isolation_depths.reshape((-1, 1, 1)),
                     expected_shape=leaf_value_expected_shape(tree.node_count),
-                )
-                # Note: for isolation forest, if max_features != 1.0
-                # the feature index will be subsampled
-                feature_subsample = np.full(tree.feature.shape, -2, dtype=np.int64)
-                mask = tree.feature != -2
-                feature_subsample[mask] = np.array(
-                    sklearn_model.estimators_features_[tree_idx]
-                )[tree.feature[mask]]
-                feature.add(
-                    feature_subsample.astype(np.int64),
-                    expected_shape=(tree.node_count,),
                 )
             else:
                 # Note: for gradient boosted trees, we shrink each leaf output by the
@@ -221,7 +208,6 @@ def import_model(sklearn_model) -> Model:
                     tree.value * learning_rate,
                     expected_shape=leaf_value_expected_shape(tree.node_count),
                 )
-                feature.add(tree.feature, expected_shape=(tree.node_count,))
             n_node_samples.add(tree.n_node_samples, expected_shape=(tree.node_count,))
             weighted_n_node_samples.add(
                 tree.weighted_n_node_samples, expected_shape=(tree.node_count,)
@@ -352,8 +338,8 @@ def import_model(sklearn_model) -> Model:
     return Model(handle=handle)
 
 
-def _import_hist_gradient_boosting(sklearn_model) -> Model:
-    # pylint: disable=R0914,W0212,too-many-branches,too-many-statements
+def _import_hist_gradient_boosting(sklearn_model):
+    # pylint: disable=R0914,W0212,too-many-branches
     """Load HistGradientBoostingClassifier / HistGradientBoostingRegressor"""
     from sklearn.ensemble import HistGradientBoostingClassifier as HistGradientBoostingC
     from sklearn.ensemble import HistGradientBoostingRegressor as HistGradientBoostingR
@@ -373,20 +359,11 @@ def _import_hist_gradient_boosting(sklearn_model) -> Model:
         and getattr(sklearn_model, "_preprocessor", None) is not None
     ):
         # Ensure that the model's internals did not change
-        assert len(sklearn_model._preprocessor.transformers_) >= 2
+        assert len(sklearn_model._preprocessor.transformers_) == 2
         assert len(sklearn_model._preprocessor.transformers_[0]) == 3
         assert len(sklearn_model._preprocessor.transformers_[1]) == 3
         assert sklearn_model._preprocessor.transformers_[0][0] == "encoder"
         assert sklearn_model._preprocessor.transformers_[1][0] == "numerical"
-
-        if parse_version(sklearn_version) >= parse_version("1.7.0"):
-            assert len(sklearn_model._preprocessor.transformers_) == 3
-            assert len(sklearn_model._preprocessor.transformers_[2]) == 3
-            assert sklearn_model._preprocessor.transformers_[2][0] == "remainder"
-            assert sklearn_model._preprocessor.transformers_[2][1] == "drop"
-            assert all(
-                e is False for e in sklearn_model._preprocessor.transformers_[2][2]
-            )
 
         for cats in sklearn_model._preprocessor.transformers_[0][1].categories_:
             if cats.dtype.type is np.str_:
@@ -414,7 +391,7 @@ def _import_hist_gradient_boosting(sklearn_model) -> Model:
     nodes = ArrayOfArrays(dtype="void")
     raw_left_cat_bitsets = ArrayOfArrays(dtype=np.uint32)
     node_count = []
-    itemsize: Optional[int] = None
+    itemsize = None
 
     for estimator in sklearn_model._predictors:
         estimator_range = estimator
@@ -427,7 +404,6 @@ def _import_hist_gradient_boosting(sklearn_model) -> Model:
                 itemsize = sub_estimator.nodes.itemsize
             elif itemsize != sub_estimator.nodes.itemsize:
                 raise RuntimeError("itemsize mismatch")
-    assert itemsize is not None
 
     handle = ctypes.c_void_p()
     if isinstance(sklearn_model, (HistGradientBoostingR,)):

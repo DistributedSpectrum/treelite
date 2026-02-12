@@ -3,9 +3,6 @@ name: macos-wheel-builder
 on:
   pull_request:
   push:
-    branches:
-      - mainline
-      - 'release_*'
   schedule:
     - cron: "0 7 * * *"  # Run once daily
 
@@ -28,24 +25,21 @@ env:
 jobs:
   macos-wheel-builder:
     name: Build and test Python wheels (MacOS)
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-13
     strategy:
       fail-fast: false
       matrix:
-        include:
-        - os: macos-15-intel
-          platform_id: macosx_x86_64
-        - os: macos-14
-          platform_id: macosx_arm64
+        cibw_platform_id: [macosx_x86_64, macosx_arm64]
     env:
       CIBW_PLATFORM_ID: ${{ matrix.cibw_platform_id }}
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v2
+      with:
+        submodules: 'true'
     - uses: conda-incubator/setup-miniconda@v3
       with:
-        miniforge-variant: Miniforge3
+        miniforge-variant: Mambaforge
         miniforge-version: latest
-        conda-remove-defaults: "true"
         activate-environment: dev
         environment-file: ops/conda_env/dev.yml
         use-mamba: true
@@ -55,7 +49,8 @@ jobs:
         conda list
     - name: Build wheel
       run: |
-        bash ops/build-macos.sh ${{ matrix.platform_id }} ${{ github.sha }}
+        bash ops/build-macos.sh
     - name: Test wheel
+      if: matrix.cibw_platform_id == 'macosx_x86_64'
       run: |
         bash ops/test-macos-python-wheel.sh

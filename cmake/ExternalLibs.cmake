@@ -41,49 +41,36 @@ if(NOT nlohmann_json_FOUND)
 endif()
 
 # mdspan (header-only library)
-find_package(mdspan 0.6.0)
-if(NOT mdspan_FOUND)
-  message(STATUS "Fetching mdspan...")
-  set(MDSPAN_CXX_STANDARD 17 CACHE STRING "")
-  FetchContent_Declare(
-    mdspan
-    GIT_REPOSITORY https://github.com/kokkos/mdspan.git
-    GIT_TAG        mdspan-0.6.0
-  )
-  FetchContent_GetProperties(mdspan)
-  if(NOT mdspan_POPULATED)
-    FetchContent_Populate(mdspan)
-    add_subdirectory(${mdspan_SOURCE_DIR} ${mdspan_BINARY_DIR} EXCLUDE_FROM_ALL)
-    message(STATUS "mdspan was downloaded at ${mdspan_SOURCE_DIR}.")
-  endif()
-  if(MSVC)  # workaround for MSVC 19.x: https://github.com/kokkos/mdspan/issues/276
-    target_compile_options(mdspan INTERFACE "/permissive-")
-  endif()
+message(STATUS "Fetching mdspan...")
+set(MDSPAN_CXX_STANDARD 17 CACHE STRING "")
+FetchContent_Declare(
+  mdspan
+  GIT_REPOSITORY https://github.com/kokkos/mdspan.git
+  GIT_TAG        mdspan-0.6.0
+)
+FetchContent_GetProperties(mdspan)
+if(NOT mdspan_POPULATED)
+  FetchContent_Populate(mdspan)
+  add_subdirectory(${mdspan_SOURCE_DIR} ${mdspan_BINARY_DIR} EXCLUDE_FROM_ALL)
+  message(STATUS "mdspan was downloaded at ${mdspan_SOURCE_DIR}.")
+endif()
+if(MSVC)  # workaround for MSVC 19.x: https://github.com/kokkos/mdspan/issues/276
+  target_compile_options(mdspan INTERFACE "/permissive-")
 endif()
 
 # Google C++ tests
 if(BUILD_CPP_TEST)
-  find_package(GTest 1.14.0)
+  find_package(GTest 1.11.0)
   if(NOT GTest_FOUND)
     message(STATUS "Did not find Google Test in the system root. Fetching Google Test now...")
     FetchContent_Declare(
       googletest
-      URL https://github.com/google/googletest/archive/refs/tags/v1.14.0.tar.gz
+      GIT_REPOSITORY https://github.com/google/googletest.git
+      GIT_TAG        release-1.11.0
     )
-    set(gtest_force_shared_crt ${DMLC_FORCE_SHARED_CRT} CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(googletest)
-
     add_library(GTest::gtest ALIAS gtest)
     add_library(GTest::gmock ALIAS gmock)
-    target_compile_definitions(gtest PRIVATE ${ENABLE_GNU_EXTENSION_FLAGS})
-    target_compile_definitions(gmock PRIVATE ${ENABLE_GNU_EXTENSION_FLAGS})
-    foreach(target gtest gmock)
-      target_compile_features(${target} PUBLIC cxx_std_14)
-      if(MSVC)
-        set_target_properties(${target} PROPERTIES
-          MSVC_RUNTIME_LIBRARY "${Treelite_MSVC_RUNTIME_LIBRARY}")
-      endif()
-    endforeach()
     if(IS_DIRECTORY "${googletest_SOURCE_DIR}")
       # Do not install gtest
       set_property(DIRECTORY ${googletest_SOURCE_DIR} PROPERTY EXCLUDE_FROM_ALL YES)

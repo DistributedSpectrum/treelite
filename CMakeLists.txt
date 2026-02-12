@@ -3,7 +3,7 @@ cmake_policy(SET CMP0091 NEW)
 set(CMAKE_FIND_NO_INSTALL_PREFIX TRUE FORCE)
 cmake_minimum_required(VERSION 3.16 FATAL_ERROR)
 
-project(treelite LANGUAGES CXX C VERSION 4.7.0)
+project(treelite LANGUAGES CXX C VERSION 4.3.0)
 if(POLICY CMP0135)
   cmake_policy(SET CMP0135 NEW)
 endif()
@@ -49,12 +49,11 @@ SET(ENABLED_SANITIZERS "address" "leak" "undefined" CACHE STRING
 if(MSVC)
   if(Treelite_USE_DYNAMIC_MSVC_RUNTIME)
     message(STATUS "Using dynamically linked MSVC runtime...")
-    set(Treelite_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
   else()
     message(STATUS "Using statically linked MSVC runtime...")
-    set(Treelite_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
   endif()
-  set(CMAKE_MSVC_RUNTIME_LIBRARY "${Treelite_MSVC_RUNTIME_LIBRARY}")
 endif()
 
 if(USE_SANITIZER)
@@ -112,50 +111,7 @@ endif()
 
 foreach(lib ${TREELITE_TARGETS})
   set_output_directory(${lib} ${PROJECT_BINARY_DIR})
-  if(MSVC)
-    set_target_properties(${lib} PROPERTIES
-      MSVC_RUNTIME_LIBRARY "${Treelite_MSVC_RUNTIME_LIBRARY}")
-  endif()
 endforeach()
-
-# Export install targets
-if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  # Include CPack only if the current project is top level.
-  include(CPack)
-endif()
-include(GNUInstallDirs)
-include(CMakePackageConfigHelpers)
-set(INSTALL_TARGETS ${TREELITE_TARGETS} objtreelite rapidjson)
-if(NOT mdspan_FOUND) # Found mdspan via FetchContent
-  list(APPEND INSTALL_TARGETS mdspan)
-endif()
-if(NOT nlohmann_json_FOUND)  # Fetched nlohmann/json via FetchContent
-  list(APPEND INSTALL_TARGETS nlohmann_json)
-endif()
-install(TARGETS ${INSTALL_TARGETS}
-    EXPORT TreeliteTargets
-    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
-    INCLUDES DESTINATION include)
-install(DIRECTORY include/treelite "${PROJECT_BINARY_DIR}/include/treelite"
-    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
-install(EXPORT TreeliteTargets
-    FILE TreeliteTargets.cmake
-    NAMESPACE treelite::
-    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/treelite")
-configure_package_config_file(
-    cmake/TreeliteConfig.cmake.in
-    "${PROJECT_BINARY_DIR}/cmake/TreeliteConfig.cmake"
-    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/treelite")
-write_basic_package_version_file(
-    "${PROJECT_BINARY_DIR}/cmake/TreeliteConfigVersion.cmake"
-    VERSION ${PROJECT_VERSION}
-    COMPATIBILITY SameMajorVersion)
-install(FILES
-    "${PROJECT_BINARY_DIR}/cmake/TreeliteConfig.cmake"
-    "${PROJECT_BINARY_DIR}/cmake/TreeliteConfigVersion.cmake"
-    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/treelite")
 
 write_version()
 set_default_configuration_release()
